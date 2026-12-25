@@ -103,8 +103,8 @@ PickMe = 'PickMe.cli:main'
 #
 # The conda path (PickMe.yml) is UNAFFECTED by this split: PickMe.yml lists
 # napari/pyqt6/qt6-main directly as conda dependencies and
-# installs this package with `pip --no-deps`, so pip never even looks at
-# these extras - the GUI stays default-installed there, exactly as
+# installs this package with a plain `pip install -e .` (no extras), so pip
+# never installs these - the GUI stays default-installed there, exactly as
 # docs/gui-setup.md promises ("nothing here is optional").
 #
 # NOTE: this table must stay declared AFTER every plain `[project]` key

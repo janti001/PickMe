@@ -11,6 +11,16 @@
 # Build from the REPO ROOT (build.sh does this for you):
 #   apptainer build container/PickMe.sif container/PickMe.def
 #
+# Qt5 variant, for clusters whose sysadmin requires PyQt5 (builds from
+# PickMe-pyqt5.yml instead of PickMe.yml; everything else is identical):
+#   ./container/build.sh --qt5
+#   (= apptainer build --build-arg QT=5 container/PickMe-pyqt5.sif container/PickMe.def)
+#
+# --build-arg and the {{ QT }} placeholders below need Apptainer >= 1.2 or
+# SingularityCE >= 4.0. Older Singularity 3.x does not substitute them and
+# fails at `conda env create`. Build on a machine with a current Apptainer and
+# copy the .sif over — running a .sif works on old versions too.
+#
 # Why repo root matters: the %files section below copies paths that are
 # resolved relative to the directory you run `apptainer build` FROM, not
 # relative to this .def file. build.sh cds to the repo root before invoking
@@ -18,17 +28,28 @@
 # container/ will fail to find PickMe.yml.
 
 Bootstrap: docker
-From: condaforge/miniforge3:26.3.2-3
+From: condaforge/miniforge3:26.9.4-2
 # Pinned instead of ":latest" so a rebuild next year reproduces the same
-# base OS/conda instead of silently drifting. condaforge/miniforge3 is built
-# on Ubuntu (noble/24.04 as of this tag) — the apt package names in %post
-# below were checked against packages.ubuntu.com for that release.
+# base OS/conda instead of silently drifting. 26.9.4-2 is Ubuntu 24.04
+# "noble" (checked with `cat /etc/os-release` inside the image) — the apt
+# package names in %post below were checked against packages.ubuntu.com for
+# that release. Keep this tag identical to container/Dockerfile's FROM.
+#
+# Architecture: Apptainer pulls the image for the machine it runs on. The
+# image only works on x86-64 (napari's dependency `bermuda` has no
+# linux-aarch64 build), so build.sh refuses to build on anything else.
+
+%arguments
+    # Qt major version: 6 (default, PickMe.yml) or 5 (PickMe-pyqt5.yml).
+    # Override with `apptainer build --build-arg QT=5 ...`.
+    QT=6
 
 %files
-    # Only what `pip --no-deps -e .` and `conda env create` need to build the
+    # Only what `pip install -e .` and `conda env create` need to build the
     # package — not tests/, docs/, outputs/, Notebooks/, .git, etc. Paths are
     # relative to the repo root (see build.sh).
     PickMe.yml /opt/PickMe/PickMe.yml
+    PickMe-pyqt5.yml /opt/PickMe/PickMe-pyqt5.yml
     pyproject.toml /opt/PickMe/pyproject.toml
     README.md /opt/PickMe/README.md
     LICENSE /opt/PickMe/LICENSE
@@ -43,15 +64,16 @@ From: condaforge/miniforge3:26.3.2-3
 
     export DEBIAN_FRONTEND=noninteractive
 
-    # --- X11 / OpenGL libraries for the napari + Qt6 GUI (choose_objects) --
-    # qt6-main (installed via conda below) ships the Qt *library* code, but
-    # on Linux it still dynamically links against system X11/GL libraries at
+    # --- X11 / OpenGL libraries for the napari + Qt GUI (choose_objects) ---
+    # qt6-main / qt-main (installed via conda below) ship the Qt *library*
+    # code, and Qt5 and Qt6 load the same system libraries listed here. But
+    # on Linux Qt still dynamically links against system X11/GL libraries at
     # runtime. A minimal container image doesn't have these, and that is
     # what produces the classic
     #   "qt.qpa.plugin: Could not load the Qt platform plugin 'xcb'"
     # failure on WSL/HPC (see ../docs/gui-setup.md troubleshooting table).
     # Every package below was verified to exist for Ubuntu noble (24.04),
-    # the distro condaforge/miniforge3:26.3.2-3 is built on.
+    # the distro condaforge/miniforge3:26.9.4-2 is built on.
     apt-get update
     apt-get install --no-install-recommends --yes \
         libgl1 \
@@ -92,24 +114,41 @@ From: condaforge/miniforge3:26.3.2-3
     rm -rf /var/lib/apt/lists/*
 
     # --- The conda environment: single source of truth is ../PickMe.yml ---
-    # `conda env create -f PickMe.yml` also runs the "pip: --no-deps -e ."
-    # line at the bottom of PickMe.yml. Conda/pip resolve that "." relative
-    # to the CURRENT WORKING DIRECTORY, not the location of the yml file —
-    # so we cd into /opt/PickMe (where %files copied the source) first.
+    # (or ../PickMe-pyqt5.yml for the Qt5 variant).
+    # `conda env create -f <yml>` also runs the "pip: -e ." line at
+    # the bottom of the yml. Conda/pip resolve that "." relative to the
+    # CURRENT WORKING DIRECTORY, not the location of the yml file — so we cd
+    # into /opt/PickMe (where %files copied the source) first.
+    #
+    # `-n PickMe` overrides the yml's own `name:`. PickMe-pyqt5.yml names its
+    # env "PickMe-pyqt5" (so both can coexist on a laptop); forcing one name
+    # here keeps the env path, and so PATH in %environment, the same in both.
+    case "{{ QT }}" in
+        6) ENV_FILE=PickMe.yml ;;
+        5) ENV_FILE=PickMe-pyqt5.yml ;;
+        *) echo "QT must be 5 or 6, got '{{ QT }}'" >&2; exit 1 ;;
+    esac
     cd /opt/PickMe
-    conda env create -f PickMe.yml
+    conda env create -n PickMe -f "${ENV_FILE}"
     conda clean --all --yes
 
     # Build-time smoke test: fail the build loudly here rather than handing
     # a user a .sif that silently doesn't work. Mirrors the project's own
     # smoke checks (see CLAUDE.md "Smoke Checks").
-    /opt/conda/envs/PickMe/bin/python -m compileall /opt/PickMe/src/PickMe
+    #
+    # The last line imports the GUI stack. `PickMe -h` never does (napari is
+    # imported lazily), so without it a broken Qt install would only show up
+    # when someone tried to pick objects. Importing needs no display.
+    # %environment isn't applied during %post, so QT_API is set by hand here.
+    export QT_API=pyqt{{ QT }}
+    /opt/conda/envs/PickMe/bin/python -m compileall -q /opt/PickMe/src/PickMe
     /opt/conda/envs/PickMe/bin/PickMe -h
     /opt/conda/envs/PickMe/bin/PickMe filter_objects -h
     /opt/conda/envs/PickMe/bin/PickMe choose_objects -h
     /opt/conda/envs/PickMe/bin/PickMe particle_extraction -h
     /opt/conda/envs/PickMe/bin/PickMe decompress -h
     /opt/conda/envs/PickMe/bin/PickMe convert -h
+    /opt/conda/envs/PickMe/bin/python -c "import importlib.metadata as m, napari, qtpy, qtpy.QtWidgets, vispy; print('PickMe-EM', m.version('PickMe-EM'), '| napari', napari.__version__, '| Qt binding:', qtpy.API_NAME, qtpy.QT_VERSION)"
 
 %environment
     # PickMe.yml's "name:" field is "PickMe" — this must match if that ever
@@ -132,6 +171,16 @@ From: condaforge/miniforge3:26.3.2-3
     # rendering, not matplotlib's.
     export MPLBACKEND=Agg
 
+    # Which Qt binding qtpy (and so napari and PickMe's picker) must use.
+    # conda-forge's napari also pulls in PySide6, so every image has TWO Qt
+    # bindings installed. Today qtpy's built-in preference order happens to
+    # pick the PyQt one (checked in both variants), but that is qtpy's
+    # choice, not ours — setting QT_API pins it to the binding the yml
+    # installs and PickMe is tested with, whatever a future qtpy prefers.
+    # (PickMe-pyqt5.yml sets the same variable, but only on
+    # `conda activate`, which a container never runs.)
+    export QT_API=pyqt{{ QT }}
+
 %runscript
     exec PickMe "$@"
 
@@ -142,20 +191,26 @@ From: condaforge/miniforge3:26.3.2-3
     # -eu only, not pipefail: %test runs under /bin/sh (dash) like %post.
     set -eu
     export PATH=/opt/conda/envs/PickMe/bin:${PATH}
+    export QT_API=pyqt{{ QT }}
     PickMe -h
-    echo "PickMe.sif: entry point OK"
+    python -c "import napari, qtpy.QtWidgets"
+    echo "PickMe image (Qt{{ QT }}): entry point and GUI imports OK"
 
 %labels
     Author PickMe-EM maintainers
     Application PickMe-EM
     Description Membrane segmentation and particle picking CLI for cryo-EM/cryo-ET, with napari GUI object selection
-    BaseImage condaforge/miniforge3:26.3.2-3
+    BaseImage condaforge/miniforge3:26.9.4-2
+    Qt {{ QT }}
+    Source https://github.com/janti001/PickMe
+    License GPL-3.0-or-later
 
 %help
     PickMe-EM container image.
 
     Build (from the repo root):
-        ./container/build.sh
+        ./container/build.sh          # Qt6 (default)
+        ./container/build.sh --qt5    # Qt5, for clusters that require PyQt5
 
     Run a headless subcommand:
         apptainer exec PickMe.sif PickMe filter_objects --input-dir /data/segmentations --non-interactive

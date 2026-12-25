@@ -48,13 +48,37 @@ needs root, only building one does.
 scp container/PickMe.sif myuser@cluster.example.edu:/scratch/myuser/
 ```
 
+**Qt5 clusters.** The default image uses PyQt6. If your cluster's sysadmin
+requires PyQt5, build the Qt5 variant instead — it is built from
+`../PickMe-pyqt5.yml` and is otherwise identical:
+
+```bash
+./container/build.sh --qt5      # produces container/PickMe-pyqt5.sif
+```
+
+**Requirements for building:** an **x86-64** machine (the image cannot be
+built for ARM — napari's dependency `bermuda` has no Linux ARM package;
+`build.sh` checks this for you) and **Apptainer ≥ 1.2 or SingularityCE ≥
+4.0** (for `--build-arg`). Running a finished `.sif` works with older
+versions too.
+
 If you only have Docker available locally (e.g. Docker Desktop on a
-Windows/Mac laptop), build the Docker image and convert it:
+Windows/Mac laptop), build the Docker image and convert it. The Dockerfile
+always targets x86-64, so this also works on an Apple Silicon Mac — turn on
+Docker Desktop → Settings → General → "Use Rosetta for x86_64/amd64
+emulation" first, or the build is much slower:
 
 ```bash
 docker build -f container/Dockerfile -t pickme-em:local .
 apptainer build container/PickMe.sif docker-daemon://pickme-em:local
+
+# Qt5 variant
+docker build -f container/Dockerfile --build-arg QT=5 -t pickme-em:local-qt5 .
 ```
+
+The build log ends with a line such as
+`PickMe-EM 1.0.0 | napari 0.7.x | Qt binding: PyQt6 6.x` — a quick way to
+confirm which variant you built.
 
 While iterating on `container/PickMe.def` itself, build a `--sandbox`
 (a plain directory, not a compressed `.sif`) — it rebuilds faster and you
@@ -296,10 +320,10 @@ Submit with `sbatch this_script.sh`.
 ## Running the GUI subcommand (`choose_objects`) with X11 forwarding
 
 `choose_objects` opens a napari + Qt6 window (click-to-select; see
-`../docs/gui-setup.md` §4). The image is PyQt6-based. A cluster that requires
-Qt5 cannot use this image's GUI stack as-is; install from
-`../PickMe-pyqt5.yml` instead (`../docs/gui-setup.md` §2). The container has the Qt6/GUI
-libraries; it still needs a display to draw into, exactly as in
+`../docs/gui-setup.md` §4). The default image is PyQt6-based; on a cluster
+that requires Qt5, use the Qt5 variant (`./container/build.sh --qt5`, see
+"Building the image" above) — the commands below are the same, just with
+`PickMe-pyqt5.sif`. The container has the Qt/GUI libraries; it still needs a display to draw into, exactly as in
 `../docs/gui-setup.md` §2 — the container doesn't change that requirement,
 it only guarantees the libraries needed to talk to whatever display you
 give it are present and at the right versions.
@@ -389,11 +413,16 @@ same advice as the non-container case.
 
 - Base image: `condaforge/miniforge3` (Ubuntu-based), pinned to a specific
   tag in `PickMe.def`/`Dockerfile` for reproducibility.
-- The conda environment is built directly from `../PickMe.yml` — this
-  directory does not maintain its own copy of the dependency list. If you
-  change `PickMe.yml`, rebuild the image; you don't need to touch anything
-  under `container/`.
-- X11/OpenGL system libraries for Qt6, installed via `apt` (see comments in
+- The conda environment is built directly from `../PickMe.yml` (or
+  `../PickMe-pyqt5.yml` for the Qt5 variant) — this directory does not
+  maintain its own copy of the dependency list. If you change either yml,
+  rebuild the image; you don't need to touch anything under `container/`.
+  Inside the image the environment is always called `PickMe`, whichever
+  variant you built.
+- `QT_API` is set to `pyqt6` (or `pyqt5`) so the Qt binding is fixed. napari
+  also installs PySide6; qtpy currently prefers PyQt anyway, but this keeps
+  it that way regardless of future qtpy releases.
+- X11/OpenGL system libraries for Qt, installed via `apt` (see comments in
   `PickMe.def` for the full list and why each is there).
 
 ## Files in this directory
@@ -402,5 +431,6 @@ same advice as the non-container case.
 |---|---|
 | `PickMe.def` | Apptainer/Singularity definition — the primary target, used on HPC |
 | `Dockerfile` | Equivalent for local Docker/Podman builds; convert to `.sif` with `apptainer build ... docker-daemon://...` |
-| `build.sh` | Builds `PickMe.sif` from `PickMe.def`; handles the no-root/`--fakeroot`/`--sandbox` cases |
+| `build.sh` | Builds `PickMe.sif` (or `PickMe-pyqt5.sif` with `--qt5`) from `PickMe.def`; handles the no-root/`--fakeroot`/`--sandbox` cases |
+| `../.dockerignore` | Keeps the Docker build context to the files the `Dockerfile` copies (otherwise `outputs/`, `.venv/` etc. are uploaded on every build) |
 | `README.md` | This file |

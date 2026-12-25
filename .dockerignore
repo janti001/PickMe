@@ -1,0 +1,19 @@
+# .dockerignore — keeps `docker build -f container/Dockerfile .` fast.
+#
+# Docker uploads the whole build context (the repo root) to the daemon before
+# the first step runs, even files the Dockerfile never COPYs. Without this
+# file that included outputs/ (tomogram-sized .mrc files), .venv/, dist/,
+# .git/ and graphify-out/ — gigabytes sent on every build.
+#
+# Allowlist style: ignore everything, then re-include only what
+# container/Dockerfile COPYs. If you add a COPY line there, add it here too.
+*
+!PickMe.yml
+!PickMe-pyqt5.yml
+!pyproject.toml
+!README.md
+!LICENSE
+!src/PickMe/
+**/__pycache__
+**/*.pyc
+**/.DS_Store
