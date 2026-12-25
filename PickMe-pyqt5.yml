@@ -45,8 +45,8 @@ dependencies:
   # pyproject.toml now also exposes this same set as an optional pip extra
   # (`pip install PickMe-EM[gui]`), so a plain `pip install PickMe-EM` on an
   # HPC/batch box doesn't drag in Qt for headless-only use. That split does
-  # not affect this file: the `pip: --no-deps -e .` line below means pip
-  # never even reads pyproject.toml's dependency list, so the GUI stays
+  # not affect this file: the `pip: -e .` line below installs PickMe
+  # without the [gui] extra, and conda installs the GUI stack itself, so it stays
   # unconditionally installed here, matching docs/gui-setup.md's "nothing
   # here is optional" for the conda path.
   - napari >=0.7.0,<0.8
@@ -62,9 +62,15 @@ dependencies:
   # to open a window after a clean install, that is a display problem rather
   # than a packaging problem - see docs/gui-setup.md.
 
-  # Install this local package without letting pip replace conda's Qt stack.
+  # Install this local package (editable). No `--no-deps`: pip rejects it
+  # inside an environment file ("no such option: --no-deps"), because conda
+  # passes these lines to pip as a requirements file, and requirements files
+  # only accept a few options. It is also unnecessary now: pyproject.toml's
+  # core dependencies are all installed by conda above, so pip finds them
+  # already satisfied and installs nothing else; Qt is only in the [gui]
+  # extra, which this line does not request, so pip never touches conda's Qt.
   - pip:
-      - "--no-deps -e ."
+      - -e .
 
 # conda-forge's `napari` package also depends on PySide6 (a Qt6 binding), so
 # this env ends up with two Qt bindings installed. qtpy - which every Qt

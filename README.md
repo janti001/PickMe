@@ -84,7 +84,7 @@ PickMe -h
 
 The environment is called **`PickMe`** — capital P, capital M. Conda environment names are case-sensitive on Linux, so `conda activate pickme` fails with `EnvironmentNameNotFound`.
 
-The last step of `PickMe.yml` runs `pip install --no-deps -e .`, so creating the environment already installs PickMe in editable mode. `git pull` is enough to pick up new versions.
+The last step of `PickMe.yml` runs `pip install -e .`, so creating the environment already installs PickMe in editable mode. `git pull` is enough to pick up new versions.
 
 ### Clusters that require Qt5: conda (PyQt5)
 
