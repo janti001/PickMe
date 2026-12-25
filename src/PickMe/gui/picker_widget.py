@@ -6,9 +6,10 @@ when the user asks for something. A separate controller (``picker.py``)
 connects those signals to the real work. Keeping the two apart means the
 panel can be tested without a viewer.
 
-All Qt imports go through ``qtpy`` so the same code runs on PyQt5 (HPC) and
-PyQt6 (laptop). Enum names are written in the fully-scoped PyQt6 style, which
-qtpy >= 2.4 also accepts on PyQt5.
+All Qt imports go through ``qtpy`` rather than PyQt5 directly, so the code is
+not tied to one Qt binding. Enum names are written in the fully-scoped style
+(``Qt.AlignmentFlag.AlignLeft``), which qtpy >= 2.4 accepts on PyQt5 and which
+PyQt6 requires, so moving to PyQt6 later needs no code change here.
 """
 
 from qtpy.QtCore import Qt, Signal

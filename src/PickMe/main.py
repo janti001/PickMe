@@ -545,11 +545,9 @@ def choose_object(
         except ImportError as error:
             message = (
                 "Object selection needs the optional GUI dependencies (napari, "
-                "qtpy, vispy, and PyQt5 or PyQt6), and they are not installed "
+                "qtpy, vispy and PyQt5), and they are not installed "
                 f"in this environment — {error}.\n"
                 '  Install them with:  pip install "PickMe-EM[gui]"\n'
-                '  (or, where PyQt5 is required, e.g. older HPC clusters:  '
-                'pip install "PickMe-EM[gui-pyqt5]")\n'
                 "  or recreate the conda environment from PickMe.yml, which "
                 "installs them by default.\n"
                 "  On a cluster, or any machine without a display, pass "

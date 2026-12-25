@@ -70,9 +70,9 @@ Collect tilt-series
 - OS-independent
 - Requires Python >= 3.12, < 3.14
 
-### Recommended: conda (PyQt6)
+### Recommended: conda
 
-The repository ships a `PickMe.yml` conda environment file. It installs the napari/Qt6 stack from conda-forge, because installing Qt through pip tends to mix incompatible Qt libraries and break napari, which `choose_objects` needs.
+The repository ships a `PickMe.yml` conda environment file. It installs the napari/Qt5 (PyQt5) stack from conda-forge, because installing Qt through pip tends to mix incompatible Qt libraries and break napari, which `choose_objects` needs.
 
 ```bash
 git clone https://github.com/janti001/PickMe.git
@@ -86,16 +86,7 @@ The environment is called **`PickMe`** — capital P, capital M. Conda environme
 
 The last step of `PickMe.yml` runs `pip install -e .`, so creating the environment already installs PickMe in editable mode. `git pull` is enough to pick up new versions.
 
-### Clusters that require Qt5: conda (PyQt5)
-
-Some older HPC clusters can only provide Qt5. Use the PyQt5 environment instead:
-
-```bash
-conda env create -f PickMe-pyqt5.yml
-conda activate PickMe-pyqt5
-```
-
-It is named `PickMe-pyqt5`, so it can live alongside the default environment, and it sets `QT_API=pyqt5` on activation so napari uses the Qt5 binding. Everything else is identical to `PickMe.yml`. Prefer the default PyQt6 environment everywhere else.
+The same environment is used on every platform — laptops, workstations and HPC clusters. PickMe uses Qt5 (PyQt5) throughout, because the cluster it is deployed on requires Qt5; one binding everywhere keeps installs simple.
 
 ### Alternative: pip
 
@@ -105,11 +96,8 @@ conda activate pickme-pip
 
 pip install PickMe-EM                  # headless: filter_objects, particle_extraction,
                                        # decompress, convert. No napari, no Qt
-pip install "PickMe-EM[gui]"           # adds napari + PyQt6 for choose_objects
-pip install "PickMe-EM[gui-pyqt5]"     # adds napari + PyQt5 (old Linux/HPC only)
+pip install "PickMe-EM[gui]"           # adds napari + PyQt5 for choose_objects
 ```
-
-> **Warning:** install **one** Qt binding, never both. `[gui]` and `[gui-pyqt5]` are alternatives; installing both puts two competing bindings in one environment.
 
 The GUI stack is an optional extra so that a headless cluster install does not pull in an OpenGL/Qt stack it can never use. If napari fails to launch from a pip install, use one of the conda routes or the container.
 
@@ -232,7 +220,7 @@ PickMe filter_objects --input-dir /scratch/$USER/segmentations --non-interactive
 |---|---|
 | [docs/cli-reference.md](docs/cli-reference.md) | Every subcommand and option |
 | [docs/pipeline.md](docs/pipeline.md) | Stage-by-stage walkthrough of the pipeline |
-| [docs/gui-setup.md](docs/gui-setup.md) | Getting napari to open on WSL/HPC; Qt5 vs Qt6; pinned versions |
+| [docs/gui-setup.md](docs/gui-setup.md) | Getting napari to open on WSL/HPC; the Qt binding; pinned versions |
 | [docs/known-issues.md](docs/known-issues.md) | Catalogue of bugs and their status |
 | [container/README.md](container/README.md) | Building and running the Apptainer/Docker image |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | How to contribute |

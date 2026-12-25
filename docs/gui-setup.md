@@ -60,11 +60,10 @@ never has to resolve napari or Qt at all:
 ```bash
 pip install PickMe-EM                # headless: filter_objects, particle_extraction,
                                      # decompress, convert. No napari, no Qt, no OpenGL
-pip install "PickMe-EM[gui]"         # adds napari, qtpy, PyQt6, vispy
-pip install "PickMe-EM[gui-pyqt5]"   # same, but with PyQt5 (see section 2)
+pip install "PickMe-EM[gui]"         # adds napari, qtpy, PyQt5, vispy
 ```
 
-Install **one** of the two GUI extras, never both. This is deliberate: resolving
+This is deliberate: resolving
 an OpenGL stack a compute node can never use was a significant part of what made
 cluster installs slow and fragile. The conda path is unaffected — `PickMe.yml`
 installs the GUI packages directly, so the GUI remains default-installed there.
@@ -82,72 +81,59 @@ everything else:
 |---|---|
 | `napari` | `>=0.7.0,<0.8` |
 | `vispy` | `>=0.16.1,<0.17` |
-| `pyqt6` (default) | `>=6.9,<6.12` |
-| `qt6-main` (conda only) | `>=6.9,<6.12` |
-| `PyQt5` (Qt5 variant) | `5.15.x` |
+| `pyqt` (conda) / `PyQt5` (pip) | `5.15.x` |
+| `qt-main` (conda only) | `5.15.x` |
 
 PickMe reaches into a few napari/vispy internals (the object picker's mouse
 handling, and the viewer clean-up in `src/PickMe/gui/napari_compat.py`), so an
 unconstrained minor upgrade can break the viewer. Before the viewer opens,
 PickMe checks the installed versions against the pins and warns if they
 disagree. If you see that warning, you have an unpinned environment — recreate
-it from `PickMe.yml` (or `PickMe-pyqt5.yml`).
+it from `PickMe.yml`.
 
 **If you change a pin, change it in all three places:** `pyproject.toml`, the
-conda `.yml` file(s), and `SUPPORTED_VERSIONS` in
+conda `PickMe.yml`, and `SUPPORTED_VERSIONS` in
 `src/PickMe/gui/napari_compat.py`.
 
 ### A note on the X11 libraries
 
 `PickMe.yml` deliberately does *not* list `xcb-util*` or `libxkbcommon`.
 conda-forge only ships those for Linux, so naming them directly makes the
-environment file unsolvable on macOS. `qt6-main` already pulls in the correct
+environment file unsolvable on macOS. `qt-main` already pulls in the correct
 set for whichever platform you are installing on.
 
 ---
 
-## 2. PyQt6 or PyQt5?
+## 2. The Qt binding: PyQt5
 
-napari draws its window with Qt, and Qt comes in two generations. PickMe
-supports both, but they are separate installs.
+napari draws its window with Qt. PickMe uses **Qt5, through PyQt5, on every
+platform** — laptops, workstations, HPC and the container. The deployment
+cluster requires Qt5, and supporting a single binding keeps installs simple:
+one conda file (`PickMe.yml`, environment `PickMe`), one pip extra (`[gui]`),
+one container image.
 
-| | PyQt6 (default) | PyQt5 |
-|---|---|---|
-| conda | `PickMe.yml` | `PickMe-pyqt5.yml` |
-| pip | `pip install "PickMe-EM[gui]"` | `pip install "PickMe-EM[gui-pyqt5]"` |
-| Environment name | `PickMe` | `PickMe-pyqt5` |
-| Use when | Laptops, workstations, almost everything | Old Linux/HPC systems whose admin requires Qt5 |
-
-**Use PyQt6 unless you have been told otherwise.** The Qt5 variant exists only
-for clusters where the sysadmin will not allow Qt6 (typically very old
-operating systems). Everything except the Qt binding is identical between the
-two, and the two environments can live side by side on one machine because
-they have different names.
-
-```bash
-conda env create -f PickMe-pyqt5.yml
-conda activate PickMe-pyqt5
-```
+PickMe's own code is not tied to Qt5. Every Qt import goes through `qtpy`, so
+moving to PyQt6 later would mean changing the pins in `PickMe.yml` and
+`pyproject.toml` and the `QT_API` value below, not the Python code.
 
 ### What `QT_API` does
 
-All of PickMe's Qt code goes through `qtpy`, a thin layer that uses whichever
-Qt binding it finds. The environment variable `QT_API` tells it which one to
-use. `PickMe-pyqt5.yml` sets `QT_API=pyqt5` for you: conda sets it when you
-`conda activate PickMe-pyqt5` and removes it on deactivate. You do not need to
-set it yourself in the conda environment.
+`qtpy` is a thin layer that uses whichever Qt binding it finds. The
+environment variable `QT_API` tells it which one to use. `PickMe.yml` sets
+`QT_API=pyqt5` for you: conda sets it when you `conda activate PickMe` and
+removes it on deactivate. The container images set it themselves.
 
-This matters because conda's `napari` package also pulls in PySide6 (another
-Qt6 binding), so that environment holds more than one binding. Without
-`QT_API`, qtpy would pick on its own; with it, the choice is explicit.
+This matters because conda's `napari` package also pulls in PySide6 (a Qt6
+binding), so the environment holds more than one binding. qtpy currently
+prefers PyQt5 anyway; `QT_API` makes that choice explicit rather than
+depending on qtpy's internal order.
 
 ### Do not mix bindings
 
-- In a **pip** environment, install exactly one of `[gui]` or `[gui-pyqt5]`.
-  If both PyQt5 and PyQt6 are present, qtpy picks **PyQt5**, which may not be
-  what you meant.
-- If you do end up with both and need to force the choice, set `QT_API`
-  (`pyqt6` or `pyqt5`) before running PickMe.
+- In a **pip** environment, install only `[gui]` — do not add PyQt6 or
+  PySide6 by hand.
+- If a stray binding does get installed and the wrong one is picked up, set
+  `QT_API=pyqt5` before running PickMe.
 - Do not install a Qt binding with pip into a conda environment that already
   has one (see section 1).
 
@@ -340,12 +326,12 @@ Then pick objects interactively, somewhere with a display, in between.
 |---|---|---|
 | `EOFError` immediately on start, in a batch job | A prompt with no terminal to read from | Add `--non-interactive` |
 | `qt.qpa.plugin: Could not load the Qt platform plugin "xcb"` | No display, or missing X libraries | Section 3 — check `$DISPLAY`; on HPC use `ssh -X` or an interactive job |
-| Window opens, then segfaults | Mixed pip and conda Qt, or two Qt bindings fighting | Recreate the environment from `PickMe.yml` (or `PickMe-pyqt5.yml`); see section 2 |
+| Window opens, then segfaults | Mixed pip and conda Qt, or two Qt bindings fighting | Recreate the environment from `PickMe.yml`; see section 2 |
 | "Could not create OpenGL context" on WSL | GPU passthrough not giving Qt OpenGL 3.3 | `export LIBGL_ALWAYS_SOFTWARE=1` |
 | Viewer opens and 2D works, but toggling to 3D crashes with `Cannot SIZE object ... does not exist` | Software OpenGL rasterizer (e.g. `llvmpipe`) failing on a 3D volume texture, not a version mismatch | See [3D volume view crashes](#3d-volume-view-crashes) above - stick to 2D, or get real GPU passthrough |
-| `[PickMe] WARNING: expected napari ...` (or vispy) | Unpinned environment | Recreate from `PickMe.yml` / `PickMe-pyqt5.yml` |
+| `[PickMe] WARNING: expected napari ...` (or vispy) | Unpinned environment | Recreate from `PickMe.yml` |
 | Clicking an object does nothing | Paint/fill/erase tool active, or a right/middle click | Switch the labels layer to normal navigation mode and use the left button |
-| Wrong Qt binding in use (PyQt5 when you wanted PyQt6) | Both bindings installed in one pip env | Install only one GUI extra, or set `QT_API=pyqt6` |
+| Wrong Qt binding in use (e.g. PySide6 instead of PyQt5) | A second binding installed in the environment | Set `QT_API=pyqt5`, or recreate the environment from `PickMe.yml` |
 
 ---
 

@@ -17,7 +17,7 @@ while laptops/WSL use PyQt6.
 
 | Question | Decision | Why |
 |---|---|---|
-| Qt binding | Binding-agnostic code (`qtpy` only); PyQt6 by default, PyQt5 via `[gui-pyqt5]` / `PickMe-pyqt5.yml` | Cluster admin requires Qt5; napari 0.7.0 still declares a `pyqt5` extra. The binding becomes an install choice, not a code choice |
+| Qt binding | Binding-agnostic code (`qtpy` only); PyQt6 by default, PyQt5 via `[gui-pyqt5]` / `PickMe-pyqt5.yml` | Cluster admin requires Qt5; napari 0.7.0 still declares a `pyqt5` extra. The binding becomes an install choice, not a code choice. *Update 2026-12-25: simplified to PyQt5 everywhere — one `PickMe.yml`, `[gui]` installs PyQt5, `PickMe-pyqt5.yml` and `[gui-pyqt5]` removed* |
 | Where users click | 2D slice view primarily, 3D view also | 3D needs working OpenGL, which old clusters on software rendering may lack |
 | Multiple tomograms | One at a time, switched from a dock panel (dropdown + Previous/Next) | Clicks can never land in the wrong tomogram; peak memory ~one tomogram regardless of count |
 | Click behaviour | Plain click toggles; press→release moving > 4 px is a drag (pan/rotate) and selects nothing | Fast, and does not fight napari's own camera controls |
