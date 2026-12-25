@@ -10,7 +10,7 @@ description="A tool to be incorporated into membrane segmentation and particle p
 readme="README.md"
 requires-python=">=3.12,<3.14"
 # Upper bound rationale: every dependency below (numpy, scipy, scikit-image,
-# pandas, napari, PyQt6...) already publishes wheels for 3.13 and even 3.14,
+# pandas, napari, PyQt5...) already publishes wheels for 3.13 and even 3.14,
 # so nothing here is *broken* on newer interpreters as far as PyPI metadata
 # shows. But PickMe.yml pins conda to exactly python=3.12, and the GUI path
 # leans on napari/vispy internals (see gui/napari_compat.py)
@@ -98,11 +98,10 @@ PickMe = 'PickMe.cli:main'
 # installs fail (compiled Qt wheels, no display, etc. - see
 # docs/gui-setup.md). Moving it to an extra means:
 #   pip install PickMe-EM            -> headless only (filter/particle/etc.)
-#   pip install PickMe-EM[gui]       -> adds the pinned napari + PyQt6 stack
-#   pip install PickMe-EM[gui-pyqt5] -> same, but with PyQt5 (old Linux/HPC)
+#   pip install PickMe-EM[gui]       -> adds the pinned napari + PyQt5 stack
 #
 # The conda path (PickMe.yml) is UNAFFECTED by this split: PickMe.yml lists
-# napari/pyqt6/qt6-main directly as conda dependencies and
+# napari/pyqt/qt-main directly as conda dependencies and
 # installs this package with a plain `pip install -e .` (no extras), so pip
 # never installs these - the GUI stays default-installed there, exactly as
 # docs/gui-setup.md promises ("nothing here is optional").
@@ -124,9 +123,15 @@ gui = [
 	# NOTE: conda-forge, not pip, is the supported install path for the GUI
 	# on Linux/WSL/HPC - pip wheels can mix incompatible Qt libraries. See
 	# docs/gui-setup.md.
+	#
+	# The Qt binding is PyQt5 everywhere (the deployment cluster requires
+	# Qt5, and one binding keeps installs simple). All PickMe Qt code goes
+	# through qtpy, so switching binding is an install change, not a code
+	# change. PyQt5 5.15.x is the final Qt5 series; the floor is the first
+	# release with Python 3.12 wheels.
 	'napari>=0.7.0,<0.8',
 	'qtpy>=2.4,<3',
-	'PyQt6>=6.9,<6.12',
+	'PyQt5>=5.15.8,<5.16',
 	# vispy was imported directly by gui/napari_compat.py
 	# (`from vispy.gloo.context import forget_canvas`, used to work around a
 	# napari viewer-cleanup bug) but was never declared here - it only
@@ -134,17 +139,5 @@ gui = [
 	# explicitly, pinned to the same range napari 0.7.0 itself requires, so
 	# it doesn't silently break if a future napari release changes its own
 	# vispy pin.
-	'vispy>=0.16.1,<0.17',
-	]
-
-# PyQt5 variant of the `gui` extra. Use it ONLY on old Linux/HPC systems whose
-# admin requires Qt5; everywhere else prefer `gui` (PyQt6). All PickMe Qt code
-# goes through qtpy, which uses whichever binding is installed - so install
-# one of `gui` / `gui-pyqt5`, never both. Pins other than the Qt binding
-# match `gui`; PyQt5 5.15.x is the final Qt5 series.
-gui-pyqt5 = [
-	'napari>=0.7.0,<0.8',
-	'qtpy>=2.4,<3',
-	'PyQt5>=5.15.8,<5.16',
 	'vispy>=0.16.1,<0.17',
 	]

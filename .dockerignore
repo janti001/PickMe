@@ -9,7 +9,6 @@
 # container/Dockerfile COPYs. If you add a COPY line there, add it here too.
 *
 !PickMe.yml
-!PickMe-pyqt5.yml
 !pyproject.toml
 !README.md
 !LICENSE
