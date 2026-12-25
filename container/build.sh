@@ -3,12 +3,11 @@
 #
 # Usage:
 #   ./container/build.sh                  # normal build, output: container/PickMe.sif
-#   ./container/build.sh --qt5            # PyQt5 variant, output: container/PickMe-pyqt5.sif
 #   ./container/build.sh --fakeroot       # build without real root (see notes below)
 #   ./container/build.sh --sandbox        # build a debuggable directory instead of a .sif
 #   ./container/build.sh --fakeroot out.sif   # custom output path, in any order
 #
-# Needs an x86-64 machine and Apptainer >= 1.2 (or SingularityCE >= 4.0).
+# Needs an x86-64 machine (checked below).
 #
 # Run this script from anywhere — it cds to the repo root itself, which
 # matters because container/PickMe.def's %files paths are resolved relative
@@ -22,7 +21,6 @@ DEF_FILE="container/PickMe.def"
 OUT_PATH=""
 FAKEROOT=0
 SANDBOX=0
-QT=6
 
 # --- Parse args --------------------------------------------------------
 for arg in "$@"; do
@@ -33,11 +31,8 @@ for arg in "$@"; do
         --sandbox)
             SANDBOX=1
             ;;
-        --qt5)
-            QT=5
-            ;;
         -h|--help)
-            sed -n '2,17p' "${BASH_SOURCE[0]}"
+            sed -n '2,16p' "${BASH_SOURCE[0]}"
             exit 0
             ;;
         -*)
@@ -55,12 +50,10 @@ done
 
 # Default output name, chosen after parsing so flag order doesn't matter.
 if [[ -z "${OUT_PATH}" ]]; then
-    NAME="PickMe"
-    [[ "${QT}" -eq 5 ]] && NAME="PickMe-pyqt5"
     if [[ "${SANDBOX}" -eq 1 ]]; then
-        OUT_PATH="container/${NAME}.sandbox"
+        OUT_PATH="container/PickMe.sandbox"
     else
-        OUT_PATH="container/${NAME}.sif"
+        OUT_PATH="container/PickMe.sif"
     fi
 fi
 
@@ -121,9 +114,9 @@ fi
 if [[ "${SANDBOX}" -eq 1 ]]; then
     BUILD_ARGS+=(--sandbox)
 fi
-BUILD_ARGS+=(--build-arg "QT=${QT}" "${OUT_PATH}" "${DEF_FILE}")
+BUILD_ARGS+=("${OUT_PATH}" "${DEF_FILE}")
 
-echo "Building the Qt${QT} image with: ${BUILDER} ${BUILD_ARGS[*]}"
+echo "Building with: ${BUILDER} ${BUILD_ARGS[*]}"
 echo "Working directory: ${REPO_ROOT}"
 cd "${REPO_ROOT}"
 

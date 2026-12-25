@@ -4,22 +4,12 @@
 #   - a conda env solved straight from ../PickMe.yml (the SAME file the conda
 #     workflow uses — this file does not duplicate the dependency list, it
 #     just tells conda to read it)
-#   - the Linux X11/OpenGL libraries the napari+Qt6 GUI (`choose_objects`)
+#   - the Linux X11/OpenGL libraries the napari+Qt5 GUI (`choose_objects`)
 #     needs, which is exactly the piece that breaks on bare WSL and HPC
 #     compute nodes (see ../docs/gui-setup.md)
 #
 # Build from the REPO ROOT (build.sh does this for you):
 #   apptainer build container/PickMe.sif container/PickMe.def
-#
-# Qt5 variant, for clusters whose sysadmin requires PyQt5 (builds from
-# PickMe-pyqt5.yml instead of PickMe.yml; everything else is identical):
-#   ./container/build.sh --qt5
-#   (= apptainer build --build-arg QT=5 container/PickMe-pyqt5.sif container/PickMe.def)
-#
-# --build-arg and the {{ QT }} placeholders below need Apptainer >= 1.2 or
-# SingularityCE >= 4.0. Older Singularity 3.x does not substitute them and
-# fails at `conda env create`. Build on a machine with a current Apptainer and
-# copy the .sif over — running a .sif works on old versions too.
 #
 # Why repo root matters: the %files section below copies paths that are
 # resolved relative to the directory you run `apptainer build` FROM, not
@@ -39,17 +29,11 @@ From: condaforge/miniforge3:26.9.4-2
 # image only works on x86-64 (napari's dependency `bermuda` has no
 # linux-aarch64 build), so build.sh refuses to build on anything else.
 
-%arguments
-    # Qt major version: 6 (default, PickMe.yml) or 5 (PickMe-pyqt5.yml).
-    # Override with `apptainer build --build-arg QT=5 ...`.
-    QT=6
-
 %files
     # Only what `pip install -e .` and `conda env create` need to build the
     # package — not tests/, docs/, outputs/, Notebooks/, .git, etc. Paths are
     # relative to the repo root (see build.sh).
     PickMe.yml /opt/PickMe/PickMe.yml
-    PickMe-pyqt5.yml /opt/PickMe/PickMe-pyqt5.yml
     pyproject.toml /opt/PickMe/pyproject.toml
     README.md /opt/PickMe/README.md
     LICENSE /opt/PickMe/LICENSE
@@ -65,8 +49,7 @@ From: condaforge/miniforge3:26.9.4-2
     export DEBIAN_FRONTEND=noninteractive
 
     # --- X11 / OpenGL libraries for the napari + Qt GUI (choose_objects) ---
-    # qt6-main / qt-main (installed via conda below) ship the Qt *library*
-    # code, and Qt5 and Qt6 load the same system libraries listed here. But
+    # qt-main (installed via conda below) ships the Qt *library* code, but
     # on Linux Qt still dynamically links against system X11/GL libraries at
     # runtime. A minimal container image doesn't have these, and that is
     # what produces the classic
@@ -114,22 +97,12 @@ From: condaforge/miniforge3:26.9.4-2
     rm -rf /var/lib/apt/lists/*
 
     # --- The conda environment: single source of truth is ../PickMe.yml ---
-    # (or ../PickMe-pyqt5.yml for the Qt5 variant).
-    # `conda env create -f <yml>` also runs the "pip: -e ." line at
+    # `conda env create -f PickMe.yml` also runs the "pip: -e ." line at
     # the bottom of the yml. Conda/pip resolve that "." relative to the
     # CURRENT WORKING DIRECTORY, not the location of the yml file — so we cd
     # into /opt/PickMe (where %files copied the source) first.
-    #
-    # `-n PickMe` overrides the yml's own `name:`. PickMe-pyqt5.yml names its
-    # env "PickMe-pyqt5" (so both can coexist on a laptop); forcing one name
-    # here keeps the env path, and so PATH in %environment, the same in both.
-    case "{{ QT }}" in
-        6) ENV_FILE=PickMe.yml ;;
-        5) ENV_FILE=PickMe-pyqt5.yml ;;
-        *) echo "QT must be 5 or 6, got '{{ QT }}'" >&2; exit 1 ;;
-    esac
     cd /opt/PickMe
-    conda env create -n PickMe -f "${ENV_FILE}"
+    conda env create -f PickMe.yml
     conda clean --all --yes
 
     # Build-time smoke test: fail the build loudly here rather than handing
@@ -140,7 +113,7 @@ From: condaforge/miniforge3:26.9.4-2
     # imported lazily), so without it a broken Qt install would only show up
     # when someone tried to pick objects. Importing needs no display.
     # %environment isn't applied during %post, so QT_API is set by hand here.
-    export QT_API=pyqt{{ QT }}
+    export QT_API=pyqt5
     /opt/conda/envs/PickMe/bin/python -m compileall -q /opt/PickMe/src/PickMe
     /opt/conda/envs/PickMe/bin/PickMe -h
     /opt/conda/envs/PickMe/bin/PickMe filter_objects -h
@@ -177,9 +150,9 @@ From: condaforge/miniforge3:26.9.4-2
     # pick the PyQt one (checked in both variants), but that is qtpy's
     # choice, not ours — setting QT_API pins it to the binding the yml
     # installs and PickMe is tested with, whatever a future qtpy prefers.
-    # (PickMe-pyqt5.yml sets the same variable, but only on
-    # `conda activate`, which a container never runs.)
-    export QT_API=pyqt{{ QT }}
+    # (PickMe.yml sets the same variable, but only on `conda activate`,
+    # which a container never runs.)
+    export QT_API=pyqt5
 
 %runscript
     exec PickMe "$@"
@@ -191,17 +164,17 @@ From: condaforge/miniforge3:26.9.4-2
     # -eu only, not pipefail: %test runs under /bin/sh (dash) like %post.
     set -eu
     export PATH=/opt/conda/envs/PickMe/bin:${PATH}
-    export QT_API=pyqt{{ QT }}
+    export QT_API=pyqt5
     PickMe -h
     python -c "import napari, qtpy.QtWidgets"
-    echo "PickMe image (Qt{{ QT }}): entry point and GUI imports OK"
+    echo "PickMe.sif: entry point and GUI imports OK"
 
 %labels
     Author PickMe-EM maintainers
     Application PickMe-EM
     Description Membrane segmentation and particle picking CLI for cryo-EM/cryo-ET, with napari GUI object selection
     BaseImage condaforge/miniforge3:26.9.4-2
-    Qt {{ QT }}
+    Qt 5
     Source https://github.com/janti001/PickMe
     License GPL-3.0-or-later
 
@@ -209,8 +182,7 @@ From: condaforge/miniforge3:26.9.4-2
     PickMe-EM container image.
 
     Build (from the repo root):
-        ./container/build.sh          # Qt6 (default)
-        ./container/build.sh --qt5    # Qt5, for clusters that require PyQt5
+        ./container/build.sh
 
     Run a headless subcommand:
         apptainer exec PickMe.sif PickMe filter_objects --input-dir /data/segmentations --non-interactive

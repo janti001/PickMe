@@ -1,3 +1,11 @@
+# PickMe.yml - the conda environment for PickMe-EM (every platform).
+#   conda env create -f PickMe.yml
+#   conda activate PickMe
+#
+# The GUI uses Qt5 (PyQt5) everywhere - laptops, workstations and HPC - so
+# there is one environment file and one binding to support. Qt5 was chosen
+# because the deployment cluster requires it; PickMe's Qt code goes through
+# qtpy, so it is not tied to Qt5 if that ever changes.
 name: PickMe
 channels:
   - conda-forge
@@ -43,13 +51,14 @@ dependencies:
   # unconditionally installed here, matching docs/gui-setup.md's "nothing
   # here is optional" for the conda path.
   - napari >=0.7.0,<0.8
-  - pyqt6 >=6.9,<6.12
-  - qt6-main >=6.9,<6.12
+  # conda-forge's PyQt5 package is called `pyqt`.
+  - pyqt >=5.15,<5.16
+  - qt-main >=5.15,<5.16
   - vispy >=0.16.1,<0.17
 
   # The X11 libraries (xcb-util*, libxkbcommon) are NOT listed here on
   # purpose. conda-forge only ships them for Linux, so naming them directly
-  # makes this file unsolvable on macOS. qt6-main already pulls in the right
+  # makes this file unsolvable on macOS. qt-main already pulls in the right
   # ones for whichever platform you are installing on. If the GUI still fails
   # to open a window after a clean install, that is a display problem rather
   # than a packaging problem - see docs/gui-setup.md.
@@ -63,3 +72,12 @@ dependencies:
   # extra, which this line does not request, so pip never touches conda's Qt.
   - pip:
       - -e .
+
+# conda-forge's `napari` package also depends on PySide6 (a Qt6 binding), so
+# this env ends up with two Qt bindings installed. qtpy - which every Qt
+# import in PickMe goes through - picks one at import time; QT_API makes that
+# choice explicit instead of relying on qtpy's internal preference order.
+# conda sets it on `conda activate PickMe` and unsets it on deactivate.
+# (The containers set it themselves - see container/PickMe.def.)
+variables:
+  QT_API: pyqt5
